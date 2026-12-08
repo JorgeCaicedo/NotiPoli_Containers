@@ -30,6 +30,9 @@ build:
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
+    # Desactivar BuildKit para reducir consumo de memoria en runners compartidos
+    DOCKER_BUILDKIT: "0"
+    COMPOSE_DOCKER_CLI_BUILD: "0"
   script:
     - echo 'Waiting for Docker daemon to be ready...'
     - |
@@ -56,6 +59,9 @@ smoke_test:
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
+    # Desactivar BuildKit para reducir consumo de memoria en runners compartidos
+    DOCKER_BUILDKIT: "0"
+    COMPOSE_DOCKER_CLI_BUILD: "0"
     # Limitar memoria de Node.js para evitar OOM en runners con poca RAM
     NODE_OPTIONS: "--max-old-space-size=1024"
   script:
