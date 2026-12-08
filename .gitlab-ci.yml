@@ -25,11 +25,19 @@ build:
   stage: build
   image: docker:latest
   services:
-    - docker:dind
+    - name: docker:dind
+      command: ["--max-parallel=2"]
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
   script:
+    - echo 'Waiting for Docker daemon to be ready...'
+    - |
+      for i in $(seq 1 30); do
+        docker version >/dev/null 2>&1 && echo "Docker daemon ready" && break
+        echo "Attempt $i: Docker daemon not ready, waiting..."
+        sleep 2
+      done
     - echo 'Building Docker images with Docker Compose...'
     - docker compose build
 
@@ -46,6 +54,13 @@ smoke_test:
     # Limitar memoria de Node.js para evitar OOM en runners con poca RAM
     NODE_OPTIONS: "--max-old-space-size=1024"
   script:
+    - echo 'Waiting for Docker daemon to be ready...'
+    - |
+      for i in $(seq 1 30); do
+        docker version >/dev/null 2>&1 && echo "Docker daemon ready" && break
+        echo "Attempt $i: Docker daemon not ready, waiting..."
+        sleep 2
+      done
     - echo 'Running connectivity smoke test...'
     - docker compose up -d --scale backend=1 --scale postgres=1
     - echo 'Waiting for postgres to be healthy...'
