@@ -33,7 +33,7 @@ pipeline {
                 echo 'Running connectivity smoke test...'
                 sh "docker compose up -d"
                 echo 'Waiting for services to be healthy...'
-                sh "ping 127.0.0.1 -n 15 >nul"
+                sh "sleep 15"
                 echo 'Pushing schema to database...'
                 sh "docker exec notipoli-api npx prisma db push"
                 echo 'Testing connectivity: frontend -> backend -> /api/news'
