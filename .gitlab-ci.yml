@@ -33,10 +33,15 @@ build:
   script:
     - echo 'Waiting for Docker daemon to be ready...'
     - |
-      for i in $(seq 1 30); do
-        docker version >/dev/null 2>&1 && echo "Docker daemon ready" && break
+      for i in $(seq 1 60); do
+        if docker version >/dev/null 2>&1; then
+          echo "Docker daemon ready (attempt $i)"
+          # Extra wait to ensure daemon is fully stable
+          sleep 5
+          break
+        fi
         echo "Attempt $i: Docker daemon not ready, waiting..."
-        sleep 2
+        sleep 3
       done
     - echo 'Building Docker images with Docker Compose...'
     - docker compose build
@@ -56,10 +61,15 @@ smoke_test:
   script:
     - echo 'Waiting for Docker daemon to be ready...'
     - |
-      for i in $(seq 1 30); do
-        docker version >/dev/null 2>&1 && echo "Docker daemon ready" && break
+      for i in $(seq 1 60); do
+        if docker version >/dev/null 2>&1; then
+          echo "Docker daemon ready (attempt $i)"
+          # Extra wait to ensure daemon is fully stable
+          sleep 5
+          break
+        fi
         echo "Attempt $i: Docker daemon not ready, waiting..."
-        sleep 2
+        sleep 3
       done
     - echo 'Running connectivity smoke test...'
     - docker compose up -d --scale backend=1 --scale postgres=1
