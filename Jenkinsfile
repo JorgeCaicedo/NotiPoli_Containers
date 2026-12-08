@@ -37,7 +37,7 @@ pipeline {
                 echo 'Pushing schema to database...'
                 sh "docker exec notipoli-api npx prisma db push"
                 echo 'Testing connectivity: frontend -> backend -> /api/news'
-                sh 'curl -sSf http://localhost/api/news || exit 1'
+                sh 'curl -sSf http://notipoli-api:3000/api/news || exit 1'
                 echo '✅ Connectivity test PASSED'
             }
         }
