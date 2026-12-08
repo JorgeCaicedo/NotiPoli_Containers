@@ -1,29 +1,64 @@
-name: CI Docker Build
+name: CI Pipeline
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main, master, develop ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ main, master, develop ]
+
+env:
+  NODE_ENV: production
 
 jobs:
-  build:
-    runs-on: ubuntu-22.04
+  pipeline:
+    name: Build & Smoke Test
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout del código
+      # ===== Stage: Checkout =====
+      - name: Checkout
         uses: actions/checkout@v4
+        # Equivalente a: checkout scm
 
-      - name: Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Construir imágenes con Docker Compose
-        run: docker compose build
-
-      - name: Verificar imágenes construidas
+      # Credenciales definidas en GitHub (Settings -> Secrets and variables -> Actions)
+      # Equivalente a: environment { DB_PASSWORD = credentials('DB_PASSWORD') ... }
+      - name: Setup credentials as env vars
         run: |
-          docker images --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"
-          if ! docker images | grep -q "notipoli"; then
-            echo "Error: No se construyeron las imágenes correctamente"
-            exit 1
-          fi
+          echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" >> $GITHUB_ENV
+          echo "JWT_SECRET=${{ secrets.JWT_SECRET }}" >> $GITHUB_ENV
+          echo "JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}" >> $GITHUB_ENV
+
+      # ===== Stage: Build =====
+      - name: Build
+        run: |
+          echo 'Building Docker images with Docker Compose...'
+          docker compose build
+
+      # ===== Stage: SmokeTest =====
+      - name: SmokeTest
+        run: |
+          echo 'Running connectivity smoke test...'
+          docker compose up -d
+          echo 'Waiting for services to be healthy...'
+          sleep 30
+          echo 'Pushing schema to database...'
+          docker exec notipoli-api npx prisma db push
+          echo 'Testing connectivity: verify backend is listening on port 3000...'
+          for i in {1..10}; do
+            if docker exec notipoli-api sh -c "nc -zv backend 3000 2>&1" | grep -iq "open"; then
+              echo "Port 3000 is open"
+              break
+            fi
+            echo "Port check attempt $i failed, retrying..."
+            sleep 2
+          done
+          echo 'Testing HTTP endpoint /api/news...'
+          docker exec notipoli-api wget -qO- http://backend:3000/api/news || exit 1
+          echo '✅ Connectivity test PASSED'
+
+      # ===== post { always { ... } } =====
+      - name: Cleanup
+        if: always()
+        run: |
+          echo 'Cleaning up containers...'
+          docker compose down
