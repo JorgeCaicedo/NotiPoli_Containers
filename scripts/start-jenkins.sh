@@ -104,7 +104,9 @@ apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
 
+# Añadir el usuario jenkins al grupo root o dar permisos explicitos al socket
 chmod 666 /var/run/docker.sock
+usermod -aG root jenkins || true
 EOF
 
 # ---------------------------------------------------------------
