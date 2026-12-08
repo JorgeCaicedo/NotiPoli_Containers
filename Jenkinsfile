@@ -24,20 +24,20 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Building Docker images with Docker Compose...'
-                bat "docker compose build"
+                sh "docker compose build"
             }
         }
 
         stage('SmokeTest') {
             steps {
                 echo 'Running connectivity smoke test...'
-                bat "docker compose up -d"
+                sh "docker compose up -d"
                 echo 'Waiting for services to be healthy...'
-                bat "ping 127.0.0.1 -n 15 >nul"
+                sh "ping 127.0.0.1 -n 15 >nul"
                 echo 'Pushing schema to database...'
-                bat "docker exec notipoli-api npx prisma db push"
+                sh "docker exec notipoli-api npx prisma db push"
                 echo 'Testing connectivity: frontend -> backend -> /api/news'
-                bat 'curl -sSf http://localhost/api/news || exit /b 1'
+                sh 'curl -sSf http://localhost/api/news || exit 1'
                 echo '✅ Connectivity test PASSED'
             }
         }
@@ -46,7 +46,7 @@ pipeline {
     post {
         always {
             echo 'Cleaning up containers...'
-            bat "docker compose down"
+            sh "docker compose down"
         }
     }
 }
