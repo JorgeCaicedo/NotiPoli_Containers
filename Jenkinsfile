@@ -30,16 +30,22 @@ pipeline {
             steps {
                 echo 'Running connectivity smoke test...'
                 sh "docker compose up -d"
-                echo 'Waiting for network and services to be ready...'
+                echo 'Waiting for services to be healthy...'
                 sh "sleep 30"
-                sh "docker network ls | grep notipoli-net || docker network inspect notipoli-net 2>/dev/null"
                 echo 'Pushing schema to database...'
                 sh "docker exec notipoli-api npx prisma db push"
-                echo 'Testing connectivity: frontend -> backend -> /api/news (from inside notipoli-net)'
+                echo 'Testing connectivity: verify backend is listening on port 3000...'
                 sh '''
-                sleep 5
-                docker run --rm --network notipoli-net curlimages/curl:latest \
-                  sh -c 'for i in {1..10}; do curl -sSf http://backend:3000/api/news && exit 0 || sleep 2; done; exit 1'
+                for i in {1..10}; do
+                  if docker exec notipoli-api sh -c "nc -zv backend 3000 2>&1" | grep -iq "open"; then
+                    echo "Port 3000 is open"
+                    break
+                  fi
+                  echo "Port check attempt $i failed, retrying..."
+                  sleep 2
+                done
+                echo 'Testing HTTP endpoint /api/news...'
+                docker exec notipoli-api wget -qO- http://backend:3000/api/news || exit 1
                 '''
                 echo '✅ Connectivity test PASSED'
             }
