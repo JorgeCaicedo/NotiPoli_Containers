@@ -1,0 +1,103 @@
+stages:
+  - checkout
+  - build
+  - smoke_test
+
+variables:
+  NODE_ENV: "production"
+  DB_PASSWORD: "$DB_PASSWORD"
+  JWT_SECRET: "$JWT_SECRET"
+  JWT_REFRESH_SECRET: "$JWT_REFRESH_SECRET"
+
+# ===== Stage: Checkout =====
+checkout:
+  stage: checkout
+  image: alpine:latest
+  script:
+    - echo "Checking out source code..."
+  artifacts:
+    paths:
+      - ./
+    expire_in: 1 hour
+
+# ===== Stage: Build =====
+build:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - echo 'Building Docker images with Docker Compose...'
+    - docker compose build
+
+# ===== Stage: SmokeTest =====
+smoke_test:
+  stage: smoke_test
+  image: docker:latest
+  services:
+    - name: docker:dind
+      command: ["--max-parallel=2"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    # Limitar memoria de Node.js para evitar OOM en runners con poca RAM
+    NODE_OPTIONS: "--max-old-space-size=1024"
+  script:
+    - echo 'Running connectivity smoke test...'
+    - docker compose up -d --scale backend=1 --scale postgres=1
+    - echo 'Waiting for postgres to be healthy...'
+    - |
+      for i in $(seq 1 30); do
+        STATUS=$(docker inspect -f '{{.State.Health.Status}}' notipoli-db 2>/dev/null || echo "missing")
+        if [ "$STATUS" = "healthy" ]; then
+          echo "Postgres is healthy (attempt $i)"
+          break
+        fi
+        echo "Attempt $i: postgres status is '$STATUS', retrying..."
+        sleep 2
+      done
+
+    - echo 'Waiting for notipoli-api container to be running...'
+    - |
+      for i in $(seq 1 30); do
+        STATUS=$(docker inspect -f '{{.State.Status}}' notipoli-api 2>/dev/null || echo "missing")
+        if [ "$STATUS" = "running" ]; then
+          echo "Container is running (attempt $i)"
+          break
+        fi
+        echo "Attempt $i: container status is '$STATUS', retrying..."
+        sleep 2
+      done
+    - |
+      FINAL_STATUS=$(docker inspect -f '{{.State.Status}}' notipoli-api 2>/dev/null || echo "missing")
+      if [ "$FINAL_STATUS" != "running" ]; then
+        echo "ERROR: notipoli-api is not running (status: $FINAL_STATUS)"
+        echo "----- Last 100 log lines -----"
+        docker compose logs --tail 100 notipoli-api || true
+        exit 1
+      fi
+
+    - echo 'Pushing schema to database...'
+    - docker exec -e NODE_OPTIONS="--max-old-space-size=1024" notipoli-api npx prisma db push --skip-generate
+
+    - echo 'Testing connectivity verify backend is listening on port 3000...'
+    - |
+      for i in $(seq 1 10); do
+        if docker exec notipoli-api sh -c "nc -zv backend 3000 2>&1" | grep -iq "open"; then
+          echo "Port 3000 is open"
+          break
+        fi
+        echo "Port check attempt $i failed, retrying..."
+        sleep 2
+      done
+
+    - echo 'Testing HTTP endpoint /api/news...'
+    - 'docker exec notipoli-api wget -qO- http://backend:3000/api/news || exit 1'
+    - echo '✅ Connectivity test PASSED'
+  after_script:
+    # ===== post { always { ... } } =====
+    - echo 'Cleaning up containers...'
+    - docker compose down
