@@ -1,0 +1,60 @@
+version: 2.1
+
+jobs:
+  build-and-smoke-test:
+    machine:
+      image: ubuntu-2404:current
+    environment:
+      NODE_ENV: production
+    steps:
+      # ===== Stage: Checkout =====
+      - checkout
+
+      # ===== Stage: Build =====
+      - run:
+          name: Build
+          command: |
+            echo 'Building Docker images with Docker Compose...'
+            docker compose build
+
+      # ===== Stage: SmokeTest =====
+      - run:
+          name: SmokeTest
+          command: |
+            echo 'Running connectivity smoke test...'
+            docker compose up -d
+            echo 'Waiting for services to be healthy...'
+            sleep 30
+            echo 'Pushing schema to database...'
+            docker exec notipoli-api npx prisma db push
+            echo 'Testing connectivity: verify backend is listening on port 3000...'
+            for i in {1..10}; do
+              if docker exec notipoli-api sh -c "nc -zv backend 3000 2>&1" | grep -iq "open"; then
+                echo "Port 3000 is open"
+                break
+              fi
+              echo "Port check attempt $i failed, retrying..."
+              sleep 2
+            done
+            echo 'Testing HTTP endpoint /api/news...'
+            docker exec notipoli-api wget -qO- http://backend:3000/api/news || exit 1
+            echo '✅ Connectivity test PASSED'
+
+      # ===== Cleanup =====
+      - run:
+          name: Cleanup
+          when: always
+          command: |
+            echo 'Cleaning up containers...'
+            docker compose down
+
+workflows:
+  ci-pipeline:
+    jobs:
+      - build-and-smoke-test:
+          filters:
+            branches:
+              only:
+                - main
+                - master
+                - develop

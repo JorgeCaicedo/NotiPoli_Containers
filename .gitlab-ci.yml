@@ -25,27 +25,11 @@ build:
   stage: build
   image: docker:latest
   services:
-    - name: docker:dind
-      command: ["--max-parallel=2"]
+    - docker:dind
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
-    # Desactivar BuildKit para reducir consumo de memoria en runners compartidos
-    DOCKER_BUILDKIT: "0"
-    COMPOSE_DOCKER_CLI_BUILD: "0"
   script:
-    - echo 'Waiting for Docker daemon to be ready...'
-    - |
-      for i in $(seq 1 60); do
-        if docker version >/dev/null 2>&1; then
-          echo "Docker daemon ready (attempt $i)"
-          # Extra wait to ensure daemon is fully stable
-          sleep 5
-          break
-        fi
-        echo "Attempt $i: Docker daemon not ready, waiting..."
-        sleep 3
-      done
     - echo 'Building Docker images with Docker Compose...'
     - docker compose build
 
@@ -59,24 +43,9 @@ smoke_test:
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
-    # Desactivar BuildKit para reducir consumo de memoria en runners compartidos
-    DOCKER_BUILDKIT: "0"
-    COMPOSE_DOCKER_CLI_BUILD: "0"
     # Limitar memoria de Node.js para evitar OOM en runners con poca RAM
     NODE_OPTIONS: "--max-old-space-size=1024"
   script:
-    - echo 'Waiting for Docker daemon to be ready...'
-    - |
-      for i in $(seq 1 60); do
-        if docker version >/dev/null 2>&1; then
-          echo "Docker daemon ready (attempt $i)"
-          # Extra wait to ensure daemon is fully stable
-          sleep 5
-          break
-        fi
-        echo "Attempt $i: Docker daemon not ready, waiting..."
-        sleep 3
-      done
     - echo 'Running connectivity smoke test...'
     - docker compose up -d --scale backend=1 --scale postgres=1
     - echo 'Waiting for postgres to be healthy...'
