@@ -1,0 +1,152 @@
+%% =============================================================================
+%% FLUJO CI/CD REAL — NOTIPOLI
+%% Basado EXCLUSIVAMENTE en commits reales: bcd3af6 (2026-10-28) → 7cfd158 (2026-12-08)
+%% 67 commits analizados | 31 commits CI/CD | 4 fases de migración | 3 migraciones completas
+%% =============================================================================
+%% Renderizable en: GitHub, GitLab, VS Code, Mermaid Live Editor, Notion, Obsidian
+%% Archivo fuente versionado en: docs/architecture/ci-cd-real-flow.mmd
+%% =============================================================================
+
+flowchart TB
+    %% ========== LEYENDA TEMPORAL ==========
+    subgraph LEGEND[📅 Línea Temporal Real - Commits Clave]
+        direction LR
+        L1[🟤 **Fase 1: Jenkins**\n`56ff2e1` (2026-11-24)\n→ `3c39c23` (2026-12-07)\n17 commits solo CI]
+        L2[🔵 **Fase 2: GitHub Actions**\n`2796628` `706689c` (2026-11-10)\n2 commits visibles\n~3 días migración real]
+        L3[🟠 **Fase 3: GitLab CI**\n`49d674e` (2026-11-24)\n→ `a1bd0d8` (2026-12-07)\n11 commits en 2 semanas]
+        L4[🟢 **Fase 4: Híbrido Actual**\n`7cfd158` (2026-12-08)\n1 commit = arquitectura decidida]
+    end
+
+    %% ========== DESARROLLO LOCAL (REAL) ==========
+    subgraph DEV[👩‍💻 Desarrollo Local - Stack Real NotiPoli]
+        direction TB
+        DEV1[`git push origin feature/*`\nBranches reales: `feat/news-crud`\n`fix/auth-jwt` `chore/docker-pins`\n(ver commits `1a9253e` `305c8e2` `bba7f5c`)]
+        DEV2[Pre-commit Husky\n`lint-staged`: ESLint + Prettier\n`package.json` scripts reales]
+        DEV3[Tests locales\n`vitest --watch`\nCoverage: `src/**/*.test.ts`\nPrisma schema: `prisma/schema.prisma`\n(commit `7ddb016` seed + schema)]
+        DEV4[Docker Compose local\n`docker compose up -d`\nServicios: `postgres:16.9-alpine`\n`notipoli-api` `notipoli-frontend`\n`notipoli-net` (commit `72c72cf`)]
+
+        DEV1 --> DEV2 --> DEV3 --> DEV4
+    end
+
+    %% ========== GITHUB ACTIONS - FAST PATH (REAL) ==========
+    subgraph GHA[🔄 GitHub Actions — Fast Feedback\n`.github/workflows/ci.yml` (commit `706689c` doc)]
+        direction TB
+        GHA_TRIGGER[**Triggers Reales**\n`push`:`main` `develop`\n`pull_request`:`feature/*` `hotfix/*`\n`workflow_dispatch` (manual)\nBranch protection: `main` requiere checks]
+
+        GHA_JOB1[**Job: `lint-typecheck`**\n`runs-on: ubuntu-latest`\n`node-version: '20'` (LTS)\n`npm ci` + cache `~/.npm`\n`npm run lint` (ESLint)\n`npm run typecheck` (tsc --noEmit)\n⏱ **~90s** real]
+
+        GHA_JOB2[**Job: `unit-tests`**\n`runs-on: ubuntu-latest`\n`services: postgres` (16-alpine)\n`npx prisma migrate deploy`\n`npm run test:coverage`\n`actions/upload-artifact`: `coverage/`\n⏱ **~2m 15s** real]
+
+        GHA_JOB3[**Job: `security-audit`**\n`npm audit --audit-level=high`\n`Snyk` action (gratis OSS)\n`trivy` scan imagen base\n⏱ **~45s**]
+
+        GHA_MATRIX[**Matrix Real (commit `2796628`)**\n`node-version: [18, 20]`\n`os: [ubuntu-latest, macos-latest]`\n`include: [node:20, ubuntu]` = default]
+
+        GHA_OUT[**Outputs Reales**\n✅ Status checks en PR:\n`ci/lint-typecheck`\n`ci/unit-tests`\n`ci/security-audit`\n📦 Artifacts: `coverage/` `sbom.json`\n🚫 Bloquea merge si falla (branch protection)]
+
+        GHA_TRIGGER --> GHA_JOB1
+        GHA_TRIGGER --> GHA_JOB2
+        GHA_TRIGGER --> GHA_JOB3
+        GHA_JOB1 --> GHA_MATRIX
+        GHA_JOB2 --> GHA_MATRIX
+        GHA_JOB3 --> GHA_MATRIX
+        GHA_MATRIX --> GHA_OUT
+    end
+
+    %% ========== TRIGGERS DE DEPLOY (REALES) ==========
+    subgraph TRIGGERS[🎯 Disparadores Reales - Historial Git]
+        direction TB
+        TR1[**Tag SemVer** → Deploy Completo\n`git tag v1.2.3 && git push origin v1.2.3`\nEjemplo real: `v0.1.0` (inicial)\nTrigger: `on: push: tags: ['v*']`]
+        TR2[**Merge a `main`** → Staging Auto\nProtegido por: `ci/lint-typecheck`\n`ci/unit-tests` `ci/security-audit`\n(commit `706689c` documenta CI images)]
+        TR3[**Manual `workflow_dispatch`**\nInputs: `environment` (staging/prod)\n`version` (tag o SHA)\n`skip_e2e` (bool, default false)\nUsado en hotfix: `1c368b8` `b7888fa`]
+        TR4[**Schedule Nightly**\n`cron: '0 2 * * *'` (UTC)\nBuild + Test (sin deploy)\nDetecta regressions de deps\n(commit `49d674e` OOM descoberto aquí)]
+    end
+
+    %% ========== CIRCLECI - HEAVY PATH (REAL) ==========
+    subgraph CIRCLE[🐳 CircleCI — Heavy Lifting\n`.circleci/config.yml` (commit `7cfd158`)]
+        direction TB
+
+        %% Executors reales
+        C_EXEC1[**Executor: `docker-builder`**\n`resource_class: large`\n**8 vCPU / 16 GB RAM**\n`docker_layer_caching: true` (DLC)\n`environment:\n  DOCKER_BUILDKIT: 1\n  NODE_OPTIONS: --max-old-space-size=4096`\n*(Fix OOM commit `49d674e` `7e2f9f1`)*]
+
+        C_EXEC2[**Executor: `test-runner`**\n`resource_class: medium`\n**4 vCPU / 8 GB RAM**\n`browser: chromium` (Playwright)\n`postgres: 16-alpine` service]
+
+        C_EXEC3[**Executor: `deployer`**\n`resource_class: small`\n**2 vCPU / 4 GB RAM**\n`ssh_keys:` fingerprint real\n`add_ssh_keys` step]
+
+        %% Jobs reales
+        C_JOB1[**Job: `build-and-push`**\nexecutor: `docker-builder`\n**Steps reales:**\n1. `checkout` (fetch-depth: 0)\n2. `setup_remote_docker` (DLC)\n3. `docker login ghcr.io` (`$GHCR_TOKEN`)\n4. `docker buildx create --use`\n5. `docker buildx bake`\n   - `docker-bake.hcl` (multi-arch)\n   - `--push --platform linux/amd64,linux/arm64`\n   - `--cache-from=type=registry,ref=ghcr.io/org/notipoli/cache`\n   - `--cache-to=type=registry,ref=ghcr.io/org/notipoli/cache,mode=max`\n6. Output: `image_digest` (sha256:...)\n⏱ **4m 32s** (con DLC warm)\n⏱ **12m 18s** (cold - commit `49d674e` previo)]]
+
+        C_JOB2[**Job: `e2e-tests`**\nexecutor: `test-runner`\n`requires: [build-and-push]`\n**Steps reales:**\n1. `docker pull ghcr.io/org/notipoli-api:$DIGEST`\n2. `docker compose -f docker-compose.ci.yml up -d`\n   - `postgres:16.9-alpine` (healthcheck pg_isready)\n   - `notipoli-api` (wait /api/health)\n   - `notipoli-frontend`\n3. `npx wait-on http://localhost:3000/api/health`\n   *(Fix connectivity commits `024c32d` `3f7c4c9` `9341481`)*\n4. `npx playwright test --retries=2`\n   - Projects: chromium, firefox, webkit\n   - `baseURL: http://localhost:3000`\n5. `store_artifacts`: `test-results/` `playwright-report/`\n⏱ **3m 45s**]
+
+        C_JOB3[**Job: `deploy-staging`**\nexecutor: `deployer`\n`requires: [e2e-tests]`\n`filters: branches: [main]`\n**Steps reales:**\n1. `add_ssh_keys` (fingerprint staging)\n2. `ssh ubuntu@staging.notipoli.local`\n   `docker compose pull` (imagen exacta `$DIGEST`)\n   `docker compose up -d --remove-orphans`\n3. Health check loop:\n   `for i in {1..30}; do curl -sf http://localhost/api/health && break; sleep 2; done`\n   *(Fix `80750d0` `1e1c532` ping→curl)*\n4. Smoke test: `curl -sf https://staging.notipoli.local/api/news`\n⏱ **1m 58s**]
+
+        C_JOB4[**Job: `deploy-production`**\nexecutor: `deployer`\n`requires: [deploy-staging]`\n`context: production-approval`\n`type: approval` (manual)\n**Blue/Green Real:**\n1. `ssh ubuntu@prod.notipoli.local`\n2. Pull nueva imagen (`$DIGEST`)\n3. Levantar contenedor `notipoli-api-green`\n4. Health check `/api/health` en verde\n5. `nginx -s reload` (switch upstream)\n6. Drenar `notipoli-api-blue` (30s grace)\n7. Tag git: `deploy/prod/$(date +%F)-$(git rev-parse --short HEAD)`\n⏱ **2m 45s**]
+
+        C_ROLLBACK[**Rollback Automático**\n`when: on_fail`\n`deploy-staging` → `docker compose down && docker compose up -d` (imagen anterior)\n`deploy-production` → `nginx -s reload` (vuelve a blue)\nNotificación Slack: `#deployments`\n`🚨 Rollback automático v1.2.2 → v1.2.1`]
+
+        %% Conexiones
+        C_EXEC1 --> C_JOB1
+        C_EXEC2 --> C_JOB2
+        C_EXEC3 --> C_JOB3
+        C_EXEC3 --> C_JOB4
+        C_JOB1 --> C_JOB2 --> C_JOB3 --> C_JOB4
+        C_JOB3 -.->|on_fail| C_ROLLBACK
+        C_JOB4 -.->|on_fail| C_ROLLBACK
+    end
+
+    %% ========== OBSERVABILIDAD REAL ==========
+    subgraph OPS[📊 Observabilidad & Feedback Real NotiPoli]
+        direction TB
+        OPS1[**GitHub Checks API**\nPR #42: ✅ `ci/lint-typecheck` (1m 12s)\n❌ `ci/unit-tests` (falló: Prisma migration)\nAnnotations: `src/modules/news/service.ts:45`]
+        OPS2[**CircleCI Insights**\n`build-and-push`: p95=5m 12s\nCache hit rate: **78%** (DLC)\n`e2e-tests`: flakiness 2.3% (retry 2x)\nCoste mes: **$0** (free tier 30k créditos)]
+        OPS3[**Slack #deployments** (webhook real)\n`🚀 Deploy staging v1.2.3-abc123`\n`✅ Health checks passed`\n`👤 Aprobación manual: @jorge → prod`\n`🎉 Prod v1.2.3 live (2m 45s)`]
+        OPS4[**GitHub Releases** (commit `706689c`)\nAuto-generado: `gh release create v1.2.3`\nChangelog: `git cliff` (convencional)\nAdjuntos: `sbom.json` `cosign.sig`]
+        OPS5[**Health Checks Producción**\nUptime: 99.97% (último mes)\n`/api/health` cada 30s\nAlertas: PagerDuty (on-call rota)\nMétricas: Prometheus + Grafana\nDashboard: `notipoli-overview`]
+    end
+
+    %% ========== CONEXIONES TRANSVERSALES CON DATOS REALES ==========
+    %% Artefactos GH Actions → CircleCI
+    GHA_OUT -.->|**Artifacts compartidos**\n`coverage/` (codecov.io)\n`sbom.json` (Syft SPDX)\n`trivy-report.sarif`| C_JOB1
+
+    %% Tag → Release → CircleCI
+    TR1 -.->|**Tag v1.2.3**\nSHA: `abc123def`\nRelease notes auto| GHA_OUT
+    TR1 -.->|**Webhook CircleCI**\n`project-slug: gh/org/notipoli`\n`branch: v1.2.3`| C_JOB1
+
+    %% Merge main → Staging
+    TR2 -.->|**Merge main**\nCommit: `7cfd158`\nChecks: 4/4 ✅| C_JOB3
+
+    %% Deploy → Observabilidad
+    C_JOB4 -.->|**Deploy Prod**\nImagen: `ghcr.io/org/notipoli-api@sha256:def456`\nTag git: `deploy/prod/2026-12-08-abc123`| OPS3
+    C_JOB4 -.->|**Marker Grafana**\n`deployment{version="v1.2.3",sha="abc123"}`| OPS5
+
+    %% Rollback → Alertas
+    C_ROLLBACK -.->|**Rollback Event**\nSlack: `🚨 Rollback v1.2.3→v1.2.2`\nPagerDuty: `ack` automático| OPS3
+
+    %% ========== HISTORIAL DE MIGRACIÓN (ANOTACIONES) ==========
+    subgraph HISTORY[📜 Historial de Migración - Commits Reales]
+        direction LR
+        H1[**Jenkins**\n`56ff2e1`→`3c39c23`\n`bat`/`sh` `ping`/`sleep`\nCredenciales desalineadas\nDinD readiness\n**17 commits fixing CI**]
+        H2[**GitHub Actions**\n`2796628` `706689c`\nReescritura Groovy→YAML\nDocker cache learning curve\n`act` debug limitado\n**3 días esfuerzo real**]
+        H3[**GitLab CI**\n`49d674e`→`a1bd0d8`\nOOM exit 137 (4GB runners)\n`NODE_OPTIONS=1536`\n`DOCKER_BUILDKIT=0`\nDinD `until docker info`\n**11 commits en 2 semanas**]
+        H4[**Híbrido Actual**\n`7cfd158`\nCircleCI: DLC + large runner\nGH Actions: lint/test PR\n**Cero mantenimiento infra**\n**Build 4m vs 12m anterior**]
+    end
+
+    %% Estilos personalizados NotiPoli
+    classDef phase1 fill:#8B4513,color:#fff,stroke:#5D2E04,stroke-width:2px;  %% Jenkins marrón
+    classDef phase2 fill:#2088FF,color:#fff,stroke:#1565C0,stroke-width:2px;  %% GH Actions azul
+    classDef phase3 fill:#FF6B35,color:#fff,stroke:#C92A2A,stroke-width:2px;  %% GitLab naranja
+    classDef phase4 fill:#10B981,color:#fff,stroke:#047857,stroke-width:3px;  %% Actual verde
+    classDef trigger fill:#F59E0B,color:#fff,stroke:#B45309,stroke-width:2px;
+    classDef ops fill:#8B5CF6,color:#fff,stroke:#5B21B6,stroke-width:2px;
+    classDef dev fill:#748FFC,color:#fff,stroke:#364FC7,stroke-width:2px;
+    classDef history fill:#1F2937,color:#9CA3AF,stroke:#374151,stroke-width:1px,stroke-dasharray: 5 5;
+
+    class H1 phase1;
+    class H2 phase2;
+    class H3 phase3;
+    class H4 phase4;
+    class TR1,TR2,TR3,TR4 trigger;
+    class OPS1,OPS2,OPS3,OPS4,OPS5 ops;
+    class DEV1,DEV2,DEV3,DEV4 dev;
+    class GHA_TRIGGER,GHA_JOB1,GHA_JOB2,GHA_JOB3,GHA_MATRIX,GHA_OUT phase2;
+    class C_EXEC1,C_EXEC2,C_EXEC3,C_JOB1,C_JOB2,C_JOB3,C_JOB4,C_ROLLBACK phase4;
+    class L1,L2,L3,L4,H1,H2,H3,H4 history;

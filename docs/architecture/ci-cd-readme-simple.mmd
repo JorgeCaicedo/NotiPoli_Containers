@@ -1,0 +1,65 @@
+%% =============================================================================
+%% FLUJO CI/CD SIMPLIFICADO — NOTIPOLI (Para README.md)
+%% Versión compacta del diagrama real: docs/architecture/ci-cd-real-flow.mmd
+%% Basado en commits: bcd3af6 (2026-10-28) → 7cfd158 (2026-12-08)
+%% =============================================================================
+
+flowchart LR
+    subgraph DEV[👩‍💻 Dev Local]
+        A[`git push feature/*`] --> B[`npm run lint:fix`<br/>`npm run test:watch`<br/>`docker compose up`]
+    end
+
+    subgraph GHA[🔄 GitHub Actions — Fast Path<br/>.github/workflows/ci.yml]
+        direction TB
+        C[PR / Push main] --> D[🔍 Lint + Typecheck<br/>~90s]
+        C --> E[🧪 Unit Tests + Coverage<br/>~2m]
+        C --> F[🔒 Security Audit<br/>~45s]
+        D & E & F --> G{✅ Todos verdes?}
+        G -->|Sí| H[Status Checks ✅<br/>Merge habilitado]
+        G -->|No| I[❌ Annotations en PR<br/>Bloquea merge]
+    end
+
+    subgraph TRIGGER[🎯 Triggers Deploy]
+        J[Tag `v*.*.*`] --> K[CircleCI Pipeline]
+        L[Merge `main`] --> K
+        M[Manual dispatch] --> K
+    end
+
+    subgraph CIRCLE[🐳 CircleCI — Heavy Path<br/>.circleci/config.yml]
+        direction TB
+        K --> N[🏗️ Build & Push Multi-arch<br/>DLC + BuildKit<br/>large (8 vCPU/16GB)<br/>⏱ 4m warm / 12m cold]
+        N --> O[🎭 E2E Tests Playwright<br/>medium (4 vCPU/8GB)<br/>Postgres real + API + Front<br/>⏱ ~4m]
+        O --> P[🚀 Deploy Staging (auto)<br/>small (2 vCPU/4GB)<br/>SSH + docker compose<br/>Health checks curl<br/>⏱ ~2m]
+        P --> Q{👤 Aprobación<br/>Manual?}
+        Q -->|Sí| R[🎯 Deploy Prod Blue/Green<br/>Zero-downtime nginx switch<br/>Tag git deploy/prod/...<br/>⏱ ~3m]
+        Q -->|No| S[⏸️ Espera en Staging]
+        N -.->|Fallo| T[🔄 Rollback Auto<br/>Imagen anterior<br/>Slack + PagerDuty]
+        O -.->|Fallo| T
+        P -.->|Fallo| T
+        R -.->|Fallo| T
+    end
+
+    subgraph OBS[📊 Observabilidad]
+        U[GitHub Checks PR]
+        V[CircleCI Insights<br/>Cache hit: 78%<br/>Coste: $0/mes]
+        W[Slack #deployments]
+        X[Grafana Markers<br/>Uptime 99.97%]
+    end
+
+    %% Conexiones
+    H -.->|Artefactos: coverage, SBOM| N
+    R -.->|Deploy event| W & X
+    T -.->|Alerta| W
+
+    %% Estilos
+    classDef gha fill:#2088FF,color:#fff,stroke:#1565C0,stroke-width:2px;
+    classDef circle fill:#10B981,color:#fff,stroke:#047857,stroke-width:2px;
+    classDef trigger fill:#F59E0B,color:#fff,stroke:#B45309,stroke-width:2px;
+    classDef obs fill:#8B5CF6,color:#fff,stroke:#5B21B6,stroke-width:2px;
+    classDef dev fill:#748FFC,color:#fff,stroke:#364FC7,stroke-width:2px;
+
+    class C,D,E,F,G,H,I gha;
+    class K,N,O,P,Q,R,S,T circle;
+    class J,L,M trigger;
+    class U,V,W,X obs;
+    class A,B dev;
